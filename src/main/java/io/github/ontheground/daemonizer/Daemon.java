@@ -1,5 +1,7 @@
 package io.github.ontheground.daemonizer;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -28,8 +30,9 @@ public class Daemon<E> implements AutoCloseable {
      * Creates a new daemon and immediately starts its background processing thread.
      *
      * @param bufferSize   maximum number of events the queue can hold before blocking producers
-     * @param handleEvent  handler called for each event; receives the event and the loop thread
-     *                     (which can be inspected for interruption status)
+     * @param handleEvent  handler called for each event; receives the event and the loop thread.
+     *                     Implementations should check {@code thread.isInterrupted()} or
+     *                     handle {@link InterruptedException} to support graceful shutdown.
      */
     public Daemon(int bufferSize, BiConsumer<E, Thread> handleEvent) {
         this.eventQueue = new LinkedBlockingQueue<>(bufferSize);
@@ -43,10 +46,12 @@ public class Daemon<E> implements AutoCloseable {
             while (true) {
                 Object raw = eventQueue.take();
                 if (raw == POISON_PILL) {
-                    for (Object remaining : eventQueue) {
-                        if (remaining != POISON_PILL) {
+                    List<Object> remaining = new ArrayList<>();
+                    eventQueue.drainTo(remaining);
+                    for (Object item : remaining) {
+                        if (item != POISON_PILL) {
                             @SuppressWarnings("unchecked")
-                            E event = (E) remaining;
+                            E event = (E) item;
                             handleEvent.accept(event, Thread.currentThread());
                         }
                     }

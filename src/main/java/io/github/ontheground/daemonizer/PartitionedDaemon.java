@@ -1,8 +1,10 @@
 package io.github.ontheground.daemonizer;
 
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.function.BiConsumer;
 import java.util.function.ToIntFunction;
+import java.util.stream.IntStream;
 
 /**
  * A partitioned event processor backed by N {@link Daemon} instances, one per partition.
@@ -17,8 +19,7 @@ import java.util.function.ToIntFunction;
  * @param <E> the type of events to process
  */
 public class PartitionedDaemon<E> implements AutoCloseable {
-
-    private final Daemon<E>[] partitions;
+    private final List<Daemon<E>> partitions;
     private final ToIntFunction<E> keyExtractor;
 
     /**
@@ -29,21 +30,19 @@ public class PartitionedDaemon<E> implements AutoCloseable {
      * @param keyExtractor           maps an event to an integer key that determines its partition
      * @param handleEvent            handler called for each event within its partition's thread
      */
-    @SuppressWarnings("unchecked")
     public PartitionedDaemon(int partitionCount, int bufferSizePerPartition,
                              ToIntFunction<E> keyExtractor,
                              BiConsumer<E, Thread> handleEvent) {
-        this.partitions = new Daemon[partitionCount];
         this.keyExtractor = keyExtractor;
-        for (int i = 0; i < partitionCount; i++) {
-            partitions[i] = new Daemon<>(bufferSizePerPartition, handleEvent);
-        }
+        this.partitions = IntStream.range(0, partitionCount)
+                .mapToObj(i -> new Daemon<E>(bufferSizePerPartition, handleEvent))
+                .toList();
     }
 
     private Daemon<E> partitionFor(E event) {
         int hash = keyExtractor.applyAsInt(event);
         int positiveHash = hash & Integer.MAX_VALUE;
-        return partitions[positiveHash % partitions.length];
+        return partitions.get(positiveHash % partitions.size());
     }
 
     /**
@@ -75,7 +74,7 @@ public class PartitionedDaemon<E> implements AutoCloseable {
      */
     @Override
     public void close() throws InterruptedException {
-        CountDownLatch latch = new CountDownLatch(partitions.length);
+        CountDownLatch latch = new CountDownLatch(partitions.size());
         for (Daemon<E> p : partitions) {
             Thread.ofVirtual().start(() -> {
                 try { p.close(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }

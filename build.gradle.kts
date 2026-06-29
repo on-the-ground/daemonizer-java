@@ -5,11 +5,11 @@ plugins {
 }
 
 group = "io.github.joohyung-park"
-version = "0.1.1"
+version = "0.1.2"
 
 java {
-    sourceCompatibility = JavaVersion.VERSION_21
-    targetCompatibility = JavaVersion.VERSION_21
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
     withSourcesJar()
     withJavadocJar()
 }
