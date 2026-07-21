@@ -2,7 +2,7 @@ package io.github.ontheground.daemonizer;
 
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
-import java.util.function.BiConsumer;
+import java.util.function.IntFunction;
 import java.util.function.ToIntFunction;
 import java.util.stream.IntStream;
 
@@ -25,17 +25,18 @@ public class PartitionedDaemon<E> implements AutoCloseable {
     /**
      * Creates a new partitioned daemon and immediately starts one background thread per partition.
      *
-     * @param partitionCount         number of partitions (and backing threads)
-     * @param bufferSizePerPartition queue capacity per partition; total memory is partitionCount × bufferSizePerPartition
-     * @param keyExtractor           maps an event to an integer key that determines its partition
-     * @param handleEvent            handler called for each event within its partition's thread
+     * @param partitionFactory builds the {@link Daemon} for a given partition index (0-based);
+     *                         invoked once per partition, allowing each partition to have its own
+     *                         handler instance, buffer size, or other per-partition state
+     * @param partitionCount   number of partitions (and backing threads)
+     * @param keyExtractor     maps an event to an integer key that determines its partition
      */
-    public PartitionedDaemon(int partitionCount, int bufferSizePerPartition,
-                             ToIntFunction<E> keyExtractor,
-                             BiConsumer<E, Thread> handleEvent) {
+    public PartitionedDaemon(IntFunction<Daemon<E>> partitionFactory, int partitionCount,
+                             ToIntFunction<E> keyExtractor) {
+        if (partitionCount <= 0) throw new IllegalArgumentException("partitionCount must be greater than 0");
         this.keyExtractor = keyExtractor;
         this.partitions = IntStream.range(0, partitionCount)
-                .mapToObj(i -> new Daemon<E>(bufferSizePerPartition, handleEvent))
+                .mapToObj(partitionFactory)
                 .toList();
     }
 

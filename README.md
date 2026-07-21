@@ -17,12 +17,12 @@ A bounded-queue daemon for sequential, backpressure-aware event processing in Ja
 
 **Gradle (Kotlin DSL)**
 ```kotlin
-implementation("io.github.joohyung-park:daemonizer:0.1.1")
+implementation("io.github.joohyung-park:daemonizer:0.2.0")
 ```
 
 **Gradle (Groovy DSL)**
 ```groovy
-implementation 'io.github.joohyung-park:daemonizer:0.1.1'
+implementation 'io.github.joohyung-park:daemonizer:0.2.0'
 ```
 
 **Maven**
@@ -30,7 +30,7 @@ implementation 'io.github.joohyung-park:daemonizer:0.1.1'
 <dependency>
     <groupId>io.github.joohyung-park</groupId>
     <artifactId>daemonizer</artifactId>
-    <version>0.1.1</version>
+    <version>0.2.0</version>
 </dependency>
 ```
 
@@ -51,10 +51,9 @@ try (Daemon<String> daemon = new Daemon<>(100, (event, thread) -> {
 
 ```java
 try (PartitionedDaemon<Order> daemon = new PartitionedDaemon<>(
+        i -> new Daemon<>(100, (order, thread) -> processOrder(order)), // partition factory
         4,                  // 4 partitions → 4 threads
-        100,                // buffer size per partition
-        order -> order.userId().hashCode(), // same userId → same partition → ordered
-        (order, thread) -> processOrder(order)
+        order -> order.userId().hashCode() // same userId → same partition → ordered
 )) {
     daemon.pushEvent(order1);
     daemon.pushEvent(order2);

@@ -2,6 +2,7 @@ package io.github.ontheground.daemonizer;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -65,13 +66,17 @@ class DaemonTest {
     }
 
     @Test
-    void partitionedDaemonProcessesAllEvents() throws InterruptedException {
-        List<String> received = new CopyOnWriteArrayList<>();
+    void partitionedDaemonUsesIsolatedPerPartitionState() throws InterruptedException {
+        int partitionCount = 2;
+        List<List<String>> receivedByPartition = new ArrayList<>();
+        for (int i = 0; i < partitionCount; i++) receivedByPartition.add(new CopyOnWriteArrayList<>());
         CountDownLatch latch = new CountDownLatch(4);
 
+        // each partition's handler closes over its own list — proves the factory
+        // gives every partition an isolated instance, not one handler shared by all.
         try (PartitionedDaemon<String> daemon = new PartitionedDaemon<>(
-                2, 10, String::hashCode,
-                (e, t) -> { received.add(e); latch.countDown(); })) {
+                i -> new Daemon<>(10, (e, t) -> { receivedByPartition.get(i).add(e); latch.countDown(); }),
+                partitionCount, String::hashCode)) {
             daemon.pushEvent("a");
             daemon.pushEvent("b");
             daemon.pushEvent("c");
@@ -79,6 +84,10 @@ class DaemonTest {
             latch.await();
         }
 
-        assertEquals(4, received.size());
+        for (String event : List.of("a", "b", "c", "d")) {
+            int partition = (event.hashCode() & Integer.MAX_VALUE) % partitionCount;
+            assertTrue(receivedByPartition.get(partition).contains(event));
+        }
+        assertEquals(4, receivedByPartition.stream().mapToInt(List::size).sum());
     }
 }
